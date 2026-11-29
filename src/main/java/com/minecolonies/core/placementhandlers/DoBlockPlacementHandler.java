@@ -213,7 +213,9 @@ public class DoBlockPlacementHandler implements IPlacementHandler
                 return item;
             }
             final ItemStack tempItem = new ItemStack(com.ldtteam.domumornamentum.block.ModBlocks.getInstance().getTimberFrames().get(2));
-            tempItem.applyComponents(item.getComponents());
+            // Only the stack's own data (textures, block entity data): the full map would also copy the source item's
+            // default components (item model, name) onto the generic timber frame.
+            tempItem.applyComponents(item.getComponentsPatch());
             return tempItem;
         }
         return item;

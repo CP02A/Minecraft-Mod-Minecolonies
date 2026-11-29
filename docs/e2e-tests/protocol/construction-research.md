@@ -18,6 +18,7 @@ Final run: **all 14 required tests passed**, about 1 minute for the whole server
 | BLD-06 | ✅ | ~215 | Hut window refuses the order; order added directly; not claimed in 200 ticks; claimed 15 ticks after `setBuildingLevel(2)`. |
 | BLD-07 | ✅ | ~1,850 | `DecorationBuildRequestMessage` server side; entity-free decoration (`pillar`). No building registered. |
 | BLD-07 (entities) | ✅ | <7,000 | `bld07_decorationWithEntitiesMaterialList`: builder given exactly the computed material list of `pedastal_oak` (4 entities) finishes. E2E-BLD-07-1 **FIXED**; failed before the fix (`NEEDS_ITEM`, 1 torch + 1 item frame). |
+| BLD-07 (canal controller) | ✅ | <5 | `bld07c_canalControllerPointsToItsBlueprint`: medieval dark oak `canal_bridge` pasted, its decoration work order completed; the controller's path exists, and a controller saved with the broken path is repaired on load. E2E-BLD-07-2 **FIXED**; failed before the fix (`infrastructure\canal\Canal Bridge.blueprint`). |
 | BLD-08 | ✅ | ~3,250 | Three small decorations; two builders take one each; the third (assigned to builder 2) only ever claimed by builder 2. |
 | BLD-09 | ✅ | ~18,000 | Dirt bumps, short grass, 3-log tree with leaves, 2×2 water pool inside the footprint; all cleared, world matches blueprint. |
 | RES-01 | ✅ | ~2,550 | First Aid started by a survival player (hay taken from the university), skipped to 3 steps before the end; no progress in 1,100 ticks without researcher. |
@@ -26,11 +27,21 @@ Final run: **all 14 required tests passed**, about 1 minute for the whole server
 | RES-04 | ✅ | <5 | Hospital build refused until Stamina is finished. Guard types not covered. |
 | RES-05 | ✅ | <5 | Design changed: undo of a parent with a finished child is refused (nothing taken); child then parent undone, effect back to the parent's strength, then 0; one ancient tome taken per undo. |
 
-Counts: ✅ 14 · ❌ 0 · ⛔ 0 · 📝 0.
+Counts: ✅ 15 · ❌ 0 · ⛔ 0 · 📝 0.
 
 ## Bugs found
 
-No test fails because of a mod bug. One low-severity problem, confirmed and fixed:
+No test fails because of a mod bug. Two low-severity problems, confirmed and fixed:
+
+### E2E-BLD-07-2 Decoration controller of the medieval canals points at a missing blueprint (confirmed, FIXED)
+
+- **FIXED**: when a decoration work order completes, `AbstractWorkOrder#onCompleted` gave the anchor's controller the path "blueprint folder
+  + schematic name saved in the blueprint". The 16 medieval canal blueprints (bridge, corner, inner corner, straight in medieval birch, dark
+  oak and oak; the only ones of 1057 decoration blueprints) saved a name that differs from the file ("Canal Bridge" in
+  `canal_bridge.blueprint`), so the controller pointed at `.../Canal Bridge.blueprint`, which doesn't exist: its window logged
+  "Error loading blueprint" and could not offer a repair. The path now uses the built blueprint's file name; controllers already saved with
+  the broken path switch to the existing file named like it (lower case, separators as `_`) when they load
+  (`TileEntityDecorationController#repairSchematicPath`). Confirmed by `bld07c_canalControllerPointsToItsBlueprint`. Found in play.
 
 ### E2E-BLD-07-1 Resource list misses items of blueprint entities (confirmed, FIXED)
 

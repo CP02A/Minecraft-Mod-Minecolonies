@@ -212,6 +212,67 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
         return super.updateShape(state, level, scheduledTickAccess, pos, dir, neighbourPos, neighbourState, randomSource);
     }
 
+    /**
+     * Whether a double rack state is properly paired with the state in front of it (the position its FACING points at): the partner is a
+     * double rack facing back, and exactly one of the two is the invisible half.
+     *
+     * @param state   the double rack state.
+     * @param partner the state at {@code pos.relative(state FACING)}, or null if unknown.
+     * @return true if the two form a valid double rack.
+     */
+    public static boolean isValidPair(final BlockState state, @Nullable final BlockState partner)
+    {
+        if (partner == null || !(state.getBlock() instanceof BlockMinecoloniesRack) || partner.getBlock() != state.getBlock())
+        {
+            return false;
+        }
+        final RackType here = state.getValue(VARIANT);
+        final RackType there = partner.getValue(VARIANT);
+        return here.isDoubleVariant() && there.isDoubleVariant()
+                 && partner.getValue(FACING) == state.getValue(FACING).getOpposite()
+                 && (here == RackType.NO_RENDER) != (there == RackType.NO_RENDER);
+    }
+
+    /**
+     * Turns double racks at and around the given position that are not properly paired back into single racks (e.g. an invisible half
+     * whose partner is a single rack, which happens with racks built from blueprints that store broken pairs). Adjacent single racks then
+     * connect again through {@link #updateShape}.
+     *
+     * @param level the level (server side).
+     * @param pos   the rack position.
+     */
+    public static void repairConnection(final Level level, final BlockPos pos)
+    {
+        final BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof BlockMinecoloniesRack))
+        {
+            return;
+        }
+
+        if (state.getValue(VARIANT).isDoubleVariant() && !isValidPair(state, level.getBlockState(pos.relative(state.getValue(FACING)))))
+        {
+            setSingle(level, pos, state);
+        }
+
+        // Double racks next to this one that point at it but don't pair with it.
+        for (final Direction dir : Direction.Plane.HORIZONTAL)
+        {
+            final BlockPos otherPos = pos.relative(dir);
+            final BlockState other = level.getBlockState(otherPos);
+            if (other.getBlock() instanceof BlockMinecoloniesRack && other.getValue(VARIANT).isDoubleVariant() && other.getValue(FACING) == dir.getOpposite()
+                  && !isValidPair(other, level.getBlockState(pos)))
+            {
+                setSingle(level, otherPos, other);
+            }
+        }
+    }
+
+    private static void setSingle(final Level level, final BlockPos pos, final BlockState state)
+    {
+        final boolean empty = !(level.getBlockEntity(pos) instanceof TileEntityRack rack) || rack.isEmpty();
+        level.setBlock(pos, state.setValue(VARIANT, empty ? RackType.EMPTY : RackType.FULL), Block.UPDATE_ALL);
+    }
+
     @Override
     public InteractionResult useItemOn(
       final ItemStack p_316304_,
@@ -231,6 +292,8 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
             final TileEntityRack rack = (TileEntityRack) tileEntity;
             if (!worldIn.isClientSide())
             {
+                // Fix broken pairs already in the world before opening, so the menu matches what is drawn.
+                repairConnection(worldIn, pos);
                 com.ldtteam.shim.neoforge.common.extensions.IMenuTypeExtension.openMenu((ServerPlayer) player, rack,
                   buf -> buf.writeBlockPos(rack.getBlockPos()).writeBlockPos(rack.getOtherChest() == null ? BlockPos.ZERO : rack.getOtherChest().getBlockPos()));
             }

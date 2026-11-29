@@ -484,7 +484,13 @@ public class TileEntityRack extends AbstractTileEntityRack implements IMateriall
         return this.saveWithoutMetadata(provider);
     }
 
-
+    @Override
+    public void setBlockState(@NotNull final BlockState state)
+    {
+        super.setBlockState(state);
+        // The combined (single or double) inventory depends on the variant and facing: rebuild it when the rack is (dis)connected.
+        lastItemHandlerCap = null;
+    }
 
     @Override
     @Nullable

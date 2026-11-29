@@ -196,7 +196,43 @@ public class TileEntityDecorationController extends BlockEntity implements IBlue
         {
             this.schematicPath = this.schematicPath + ".blueprint";
         }
+        repairSchematicPath();
+    }
+
+    /**
+     * Controllers of decorations whose blueprint saved a schematic name that differs from its file name (medieval canals: "Canal Bridge" in
+     * canal_bridge.blueprint) got a path to a file that doesn't exist when their build finished, so the controller could not load its blueprint
+     * (no repair button). If the stored path is missing but the file named like it (lower case, spaces and other separators as '_') exists in
+     * the same folder of the pack, use that one.
+     */
+    private void repairSchematicPath()
+    {
+        try
+        {
+            if (StringUtils.isEmpty(packName) || !this.schematicPath.endsWith(".blueprint") || !StructurePacks.hasPack(packName))
+            {
+                return;
+            }
+            final java.nio.file.Path packPath = StructurePacks.getStructurePack(packName).getPath();
+            if (java.nio.file.Files.exists(packPath.resolve(this.schematicPath)))
+            {
+                return;
+            }
+            final int slash = Math.max(this.schematicPath.lastIndexOf('/'), this.schematicPath.lastIndexOf('\\'));
+            final String folder = this.schematicPath.substring(0, slash + 1);
+            final String name = this.schematicPath.substring(slash + 1, this.schematicPath.length() - ".blueprint".length());
+            final String fileName = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_").replaceAll("^_+|_+$", "");
+            final String repaired = folder + fileName + ".blueprint";
+            if (!repaired.equals(this.schematicPath) && java.nio.file.Files.exists(packPath.resolve(repaired)))
+            {
+                this.schematicPath = repaired;
+            }
         }
+        catch (final RuntimeException e)
+        {
+            // Unusual path or pack: keep the stored path
+        }
+    }
 
     @Override
     public void saveAdditional(final net.minecraft.world.level.storage.ValueOutput valueOutput)

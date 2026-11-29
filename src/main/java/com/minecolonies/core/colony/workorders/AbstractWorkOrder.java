@@ -821,7 +821,12 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
                                 tagData.putString(NbtTagConstants.TAG_PACK, blueprint.getPackName());
                                 if (blueprint.getPrimaryBlockOffset().equals(offset))
                                 {
-                                    tagData.putString(NbtTagConstants.TAG_PATH, StructurePacks.getStructurePack(blueprint.getPackName()).getSubPath(Utils.resolvePath(blueprint.getFilePath(), tagData.getStringOr(TAG_SCHEMATIC_NAME, ""))) + ".blueprint");
+                                    // The anchor's controller gets the path of the blueprint that was built: its real file name, not the schematic
+                                    // name saved in it, which can differ (medieval canals: "Canal Bridge" in canal_bridge.blueprint) and then
+                                    // pointed at a file that doesn't exist (no repair from the decoration controller).
+                                    final String fileName = blueprint.getFileName() == null || blueprint.getFileName().isEmpty()
+                                                              ? tagData.getStringOr(TAG_SCHEMATIC_NAME, "") : blueprint.getFileName();
+                                    tagData.putString(NbtTagConstants.TAG_PATH, StructurePacks.getStructurePack(blueprint.getPackName()).getSubPath(Utils.resolvePath(blueprint.getFilePath(), fileName)) + ".blueprint");
                                 }
 
                                 try

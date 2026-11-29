@@ -503,6 +503,70 @@ public class ConstructionResearchTests
     }
 
     /**
+     * BLD-07 (E2E-BLD-07-2) A finished decoration's controller points at the blueprint that was built. The medieval canal blueprints saved a
+     * schematic name that differs from their file name ("Canal Bridge" in canal_bridge.blueprint); the controller got the path of a file that
+     * doesn't exist, so its window could not load the blueprint (no repair). Checks the path set when the work order completes, and that a
+     * controller saved with the broken path (as in existing worlds) is repaired when it loads.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 400, skyAccess = true)
+    public void bld07c_canalControllerPointsToItsBlueprint(final GameTestHelper helper)
+    {
+        final ColonyFixture fixture = ColonyFixture.create(helper);
+        final String pack = "Medieval Dark Oak";
+        final String path = "infrastructure/canal/canal_bridge.blueprint";
+        final BlockPos site = fixture.abs(new BlockPos(32, ColonyFixture.GROUND_Y + 8, 32));
+        final WorkOrderDecoration[] order = new WorkOrderDecoration[1];
+        final boolean[] loaded = {false};
+
+        fixture.flow()
+          .run("paste the canal bridge and load its decoration work order", () -> {
+              fixture.createColony();
+              final Blueprint blueprint = com.ldtteam.structurize.storage.StructurePacks.getBlueprint(pack, path, fixture.level().registryAccess());
+              helper.assertTrue(blueprint != null, "could not load " + pack + ":" + path);
+              final com.ldtteam.structurize.placement.structure.CreativeStructureHandler handler = new com.ldtteam.structurize.placement.structure.CreativeStructureHandler(
+                fixture.level(), site, blueprint, com.ldtteam.structurize.api.RotationMirror.NONE, true);
+              final com.ldtteam.structurize.operations.PlaceStructureOperation operation =
+                new com.ldtteam.structurize.operations.PlaceStructureOperation(new com.ldtteam.structurize.placement.StructurePlacer(handler), null);
+              int steps = 0;
+              while (!operation.apply(fixture.level()))
+              {
+                  helper.assertTrue(++steps < 100_000, "pasting the canal bridge did not finish");
+              }
+              order[0] = WorkOrderDecoration.create(WorkOrderType.BUILD, pack, path, "canal bridge", site, com.ldtteam.structurize.api.RotationMirror.NONE, 0);
+              order[0].loadBlueprint(fixture.level(), b -> loaded[0] = true);
+          })
+          .awaitUntil("work order blueprint loaded", 200, () -> loaded[0], () -> "not loaded")
+          .check("there is a decoration controller at the anchor",
+            () -> fixture.level().getBlockEntity(site) instanceof com.minecolonies.core.tileentities.TileEntityDecorationController,
+            () -> "found " + fixture.level().getBlockState(site))
+          .run("complete the work order", () -> order[0].onCompleted(fixture.colony(), null))
+          .check("the controller's blueprint path exists in the pack",
+            () -> blueprintExists(pack, controllerAt(fixture, site).getBlueprintPath()),
+            () -> "path " + controllerAt(fixture, site).getBlueprintPath())
+          .check("a controller saved with the broken path is repaired on load", () -> {
+              final net.minecraft.nbt.CompoundTag tag = controllerAt(fixture, site).saveWithFullMetadata(fixture.level().registryAccess());
+              final net.minecraft.nbt.CompoundTag data = tag.getCompoundOrEmpty("blueprintDataProvider");
+              data.putString("path", "infrastructure/canal/Canal Bridge.blueprint");
+              tag.put("blueprintDataProvider", data);
+              final net.minecraft.world.level.block.entity.BlockEntity loadedBe =
+                net.minecraft.world.level.block.entity.BlockEntity.loadStatic(site, fixture.level().getBlockState(site), tag, fixture.level().registryAccess());
+              return loadedBe instanceof com.minecolonies.core.tileentities.TileEntityDecorationController controller
+                       && controller.getBlueprintPath().equals(path);
+          }, () -> "not repaired to " + path)
+          .succeed();
+    }
+
+    private static com.minecolonies.core.tileentities.TileEntityDecorationController controllerAt(final ColonyFixture fixture, final BlockPos pos)
+    {
+        return (com.minecolonies.core.tileentities.TileEntityDecorationController) fixture.level().getBlockEntity(pos);
+    }
+
+    private static boolean blueprintExists(final String pack, final String subPath)
+    {
+        return java.nio.file.Files.exists(com.ldtteam.structurize.storage.StructurePacks.getStructurePack(pack).getPath().resolve(subPath));
+    }
+
+    /**
      * BLD-08 Work orders are shared between builders: two builders take one order each; a manually assigned order goes to its builder.
      */
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 16000, skyAccess = true)

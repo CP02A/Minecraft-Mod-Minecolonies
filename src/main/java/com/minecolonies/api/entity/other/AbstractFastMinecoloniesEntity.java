@@ -201,10 +201,13 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
     }
 
     // FABRIC-PORT: updateFluidOnEyes was merged into the fluid interaction update in 26.x, which is throttled below.
+    // Only throttle on dry land: in 26.x the in-water state that travel() uses comes only from this update, so while swimming a stale
+    // "dry" result made citizens fall through the water with air physics for up to 10 ticks (they sank to the bottom and drowned).
+    // Also update at once when the block they are in holds a fluid, so landing in water is noticed before fall damage is applied.
     @Override
     protected boolean updateFluidInteraction()
     {
-        if (tickCount % 10 == randomVariance % 10)
+        if (isInFluid || tickCount % 10 == randomVariance % 10 || !level().getFluidState(blockPosition()).isEmpty())
         {
             isInFluid = super.updateFluidInteraction();
         }

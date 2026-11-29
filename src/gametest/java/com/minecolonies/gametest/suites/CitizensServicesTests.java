@@ -946,6 +946,83 @@ public class CitizensServicesTests
           .succeed();
     }
 
+    /**
+     * CIT-16 Swimming: a citizen at the bottom of a pool six blocks deep, sent onto the bank, swims up and gets out instead of drowning. In water
+     * it never sinks faster than water lets it (a tick with air physics drops it far faster), and it takes no drowning damage. A new
+     * citizen starts with full air (it used to start with none).
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 4000, skyAccess = true)
+    public void cit16_swimmingOutOfDeepWater(final GameTestHelper helper)
+    {
+        final ColonyFixture fixture = ColonyFixture.create(helper);
+        final ICitizenData[] swimmer = new ICitizenData[1];
+        final int bottom = ColonyFixture.GROUND_Y;
+        final int top = ColonyFixture.GROUND_Y + 5;
+        final double[] lastY = {Double.NaN};
+        final int[] fastSinks = {0};
+        final double[] fastestSink = {0};
+        final float[] minHealth = {Float.MAX_VALUE};
+        final int[] ticksInWater = {0};
+        final boolean[] arrived = {false};
+        final List<String> damage = new ArrayList<>();
+
+        fixture.flow()
+          .run("set up colony and a pool six blocks deep with a bank at the surface on its east side", () -> {
+              fixture.createColony();
+              fixture.setMoveIn(false);
+              for (int x = 50; x <= 60; x++)
+              {
+                  for (int z = 50; z <= 56; z++)
+                  {
+                      final boolean water = x >= 51 && x <= 55 && z >= 51 && z <= 55;
+                      if (x > 56 && (z == 50 || z == 56))
+                      {
+                          continue;
+                      }
+                      for (int y = bottom; y <= top; y++)
+                      {
+                          helper.setBlock(new BlockPos(x, y, z), water ? Blocks.WATER.defaultBlockState() : Blocks.STONE.defaultBlockState());
+                      }
+                  }
+              }
+              swimmer[0] = fixture.spawnCitizen(10, null, null);
+          })
+          .awaitUntil("citizen has an entity", 100, () -> swimmer[0].getEntity().isPresent(), () -> ColonyFixture.describe(swimmer[0]))
+          .check("a new citizen has full air", () -> swimmer[0].getEntity().get().getAirSupply() == swimmer[0].getEntity().get().getMaxAirSupply(),
+            () -> "air " + swimmer[0].getEntity().get().getAirSupply() + " of " + swimmer[0].getEntity().get().getMaxAirSupply())
+          .run("put the citizen on the bottom of the pool", () -> {
+              final BlockPos abs = fixture.abs(new BlockPos(53, bottom, 53));
+              swimmer[0].getEntity().get().teleportTo(abs.getX() + 0.5, abs.getY(), abs.getZ() + 0.5);
+              swimmer[0].getEntity().get().getNavigation().stop();
+              // Send it onto the bank, as work does (the walk command's way): navigation keeps steering it through the water.
+              walkTo(fixture, swimmer[0], fixture.abs(new BlockPos(58, top + 1, 53)), arrived);
+          })
+          .awaitUntil("citizen got out of the water", 3000, () -> swimmer[0].getEntity().map(e -> {
+              if (e.getHealth() < minHealth[0] && e.getLastDamageSource() != null)
+              {
+                  damage.add(e.getLastDamageSource().getMsgId() + "@" + fixture.rel(e.blockPosition()).toShortString() + " air " + e.getAirSupply() + " tick " + ticksInWater[0]);
+              }
+              minHealth[0] = Math.min(minHealth[0], e.getHealth());
+              final boolean inWaterBlock = e.level().getFluidState(e.blockPosition()).is(net.minecraft.tags.FluidTags.WATER);
+              if (inWaterBlock)
+              {
+                  ticksInWater[0]++;
+                  if (!Double.isNaN(lastY[0]) && e.getY() - lastY[0] < -0.3)
+                  {
+                      fastSinks[0]++;
+                      fastestSink[0] = Math.min(fastestSink[0], e.getY() - lastY[0]);
+                  }
+              }
+              lastY[0] = e.getY();
+              return !inWaterBlock && e.onGround() && fixture.rel(e.blockPosition()).getY() > top;
+          }).orElse(false), () -> ColonyFixture.describe(swimmer[0]) + ", rel " + swimmer[0].getEntity().map(e -> fixture.rel(e.blockPosition()).toShortString() + " air " + e.getAirSupply()).orElse("-")
+                                  + ", fast sinks " + fastSinks[0] + " (fastest " + fastestSink[0] + "), ticks in water " + ticksInWater[0])
+          .check("never sank faster than water allows", () -> fastSinks[0] == 0,
+            () -> fastSinks[0] + " ticks sank more than 0.3 blocks (fastest " + fastestSink[0] + ") in " + ticksInWater[0] + " ticks in water")
+          .check("no drowning damage", () -> minHealth[0] >= 20, () -> "lowest health " + minHealth[0] + ", damage " + damage)
+          .succeed();
+    }
+
     // =====================================================================================================================================
     // SRV-01 .. SRV-05
     // =====================================================================================================================================

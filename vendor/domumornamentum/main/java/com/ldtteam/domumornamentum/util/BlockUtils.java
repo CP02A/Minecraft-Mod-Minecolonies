@@ -1,5 +1,8 @@
 package com.ldtteam.domumornamentum.util;
 
+import com.ldtteam.domumornamentum.block.IMateriallyTexturedBlock;
+import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
+import com.ldtteam.domumornamentum.component.ModDataComponents;
 import com.ldtteam.domumornamentum.entity.block.AbstractMateriallyTexturedBlockEntity;
 import com.ldtteam.domumornamentum.entity.block.ModBlockEntityTypes;
 import com.mojang.serialization.DynamicOps;
@@ -63,6 +66,22 @@ public class BlockUtils
         // Use the block entity's real type: vanilla BlockItem ignores data typed for another block entity (dynamic timber frames).
         final TypedEntityData<BlockEntityType<?>> typedEntityData = TypedEntityData.of(blockEntity.getType(), nbt);
         result.set(DataComponents.BLOCK_ENTITY_DATA, typedEntityData);
+
+        // FABRIC-PORT: also put the materials into the texture data component. Tooltips, item models and MineColonies'
+        // request matching (itemnbtmatching.json checks domum_ornamentum:texture_data) only read the component, and the
+        // upgrade that used to copy it out of the block entity data (SelfUpgradingBlockItem) has no hook since 26.1.
+        // Without this, builder requests carry no materials and no crafted block is ever accepted.
+        MaterialTextureData textureData = blockEntity.collectComponents().get(ModDataComponents.TEXTURE_DATA.get());
+        if (textureData != null && !textureData.isEmpty())
+        {
+            // Blueprints can carry stale keys from an older component layout (e.g. MDO builder3 shingle slabs still have
+            // block/acacia_planks). A crafted item only ever has the block's current keys, so an untrimmed map never matches.
+            if (blockEntity.getBlockState().getBlock() instanceof final IMateriallyTexturedBlock texturedBlock)
+            {
+                textureData = textureData.retainComponentsFromBlock(texturedBlock);
+            }
+            textureData.writeToItemStack(result);
+        }
 
         if (blockStateProperties.length > 0)
         {

@@ -258,6 +258,9 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         this.moveControl = new MovementHandler(this);
         this.setPersistenceRequired();
         this.setCustomNameVisible(MineColonies.getConfig().getServer().alwaysRenderNameTag.get());
+        // Entity's constructor sets the starting air from getMaxAirSupply() before maxAir is initialised (0), so new citizens started
+        // without air and drowned at once underwater (refill is only 1 per tick). Loading a saved citizen still restores its saved air.
+        this.setAirSupply(getMaxAirSupply());
 
         entityStateController.addTransition(new TickingTransition<>(EntityState.INIT, () -> true, this::initialize, 40));
 

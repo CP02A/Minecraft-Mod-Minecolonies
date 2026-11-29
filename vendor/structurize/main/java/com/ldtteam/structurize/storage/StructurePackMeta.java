@@ -204,14 +204,17 @@ public class StructurePackMeta
      */
     public String getSubPath(final Path subPath)
     {
+        final String relative;
         if (rootPath.toString().contains("\\"))
         {
-            return subPath.toString().replace(rootPath + "\\", "");
+            relative = subPath.toString().replace(rootPath + "\\", "");
         }
         else
         {
-            return subPath.toString().replace(rootPath + "/", "");
+            relative = subPath.toString().replace(rootPath + "/", "");
         }
+        // Stored paths always use '/', whatever the OS: readers normalize via getNormalizedSubPath anyway.
+        return relative.replace('\\', '/');
     }
 
     /**

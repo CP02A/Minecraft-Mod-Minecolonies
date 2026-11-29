@@ -222,3 +222,84 @@ positional `getSoundType`; on Fabric the sound lookup mixins in `com.ldtteam.dom
 (`ClientLevelHitSoundMixin`, `LevelEventHandlerBreakSoundMixin`); the mixins are applied in every client run (`defaultRequire` 1).
 
 **Time budget:** 100 ticks (finishes in its first tick).
+
+## PRT-03 Builder requests for Domum Ornamentum blocks carry their materials
+
+**Tests:** the item a builder requests for a Domum Ornamentum block has the block's materials in the
+`domum_ornamentum:texture_data` component (`BlockUtils#getMaterializedItemStack`), not only in its block entity data. Tooltips and
+MineColonies' request matching (`itemnbtmatching.json`) read only the component; before the fix requests showed random materials and
+no crafted block was accepted.
+
+**Setup**
+- Block entity data as the medieval dark oak builder level 1 blueprint stores it: plain timber frame, dark oak planks frame and centre.
+
+**What happens**
+1. The block entity is loaded from that data and turned into the builder's request (`DoBlockPlacementHandler#getCorrectDOItem`,
+   non fancy placement, which asks for the generic framed timber frame).
+2. A framed timber frame is cut from two dark oak planks (`ArchitectsCutterRecipe#assemble`), and one from oak + dark oak planks.
+
+**Passes when**
+- The request is the framed timber frame with the dark oak materials in its texture data and the framed item's own item model.
+- The dark oak one satisfies the request (`Stack#matches`); the oak framed one does not.
+
+**Time budget:** 100 ticks (finishes in its first tick).
+
+## PRT-04 Racks never end up as a broken pair
+
+**Tests:** a double rack is only kept when it is properly paired: the rack it faces is a double rack facing back, and exactly one of the two
+is the invisible half (`BlockMinecoloniesRack#isValidPair`). Many style blueprints store broken pairs (1270 of 18806 double racks, e.g.
+medieval dark oak crusher 4 and 5), which built an invisible rack that opens a double inventory next to a normal single rack.
+
+**Setup**
+- (1) A broken pair set directly in the world without shape updates: an invisible half facing a single rack.
+- (2) A five-rack blueprint row: a double rack facing out of the row, an invisible half facing a single rack (both copied from medieval dark
+  oak crusher 5), and a correct pair.
+
+**What happens**
+1. (1) The repair that runs when a rack is used (`BlockMinecoloniesRack#repairConnection`).
+2. (2) The row is pasted with the creative build tool placement (`RackPlacementHandler` checks the partner in the blueprint).
+
+**Passes when**
+- Every double rack pairs with the rack it faces, and both halves use each other as the other half of the inventory.
+- The correct pair from the blueprint is still a double rack.
+
+**Time budget:** 100 ticks (finishes in its first tick).
+
+## PRT-05 Stored blueprint paths always use forward slashes
+
+**Tests:** the pack-relative path that placement stores in decoration controllers and huts (`StructurePackMeta#getSubPath`) uses `/` on
+every OS. On Windows, packs loaded from a folder (player packs, test packs) used to store `infrastructure\lane\roads\straight.blueprint`,
+while packs inside the jar stored `/`.
+
+**Setup**
+- A pack folder in a temp directory with `infrastructure/lane/roads/straight.blueprint`.
+
+**What happens**
+1. The pack-relative path of that file is taken the way placement does it.
+
+**Passes when**
+- The path is exactly `infrastructure/lane/roads/straight.blueprint`.
+- It still resolves to the file through `getNormalizedSubPath`.
+
+**Time budget:** 100 ticks (finishes in its first tick).
+
+## PRT-06 Builder requests drop stale material keys from blueprints
+
+**Tests:** the item a builder requests for a Domum Ornamentum block has only the block's own material keys
+(`BlockUtils#getMaterializedItemStack` trims with `MaterialTextureData#retainComponentsFromBlock`). 160 medieval dark oak blueprints
+(e.g. builder 3–5) store shingle slabs with a stale third key `block/acacia_planks`; before the fix the request kept it and no crafted
+slab was ever accepted.
+
+**Setup**
+- Block entity data as the medieval dark oak builder level 3 blueprint stores it: shingle slab, brick extra roof, oak planks support,
+  plus the stale `block/acacia_planks` key.
+
+**What happens**
+1. The block entity is loaded from that data and turned into the builder's request (`DoBlockPlacementHandler#getCorrectDOItem`).
+2. A shingle slab is cut from brick extra + oak planks, and one from red brick extra + oak planks.
+
+**Passes when**
+- The request's texture data has exactly the slab's two keys (brick extra, oak planks).
+- The brick extra slab satisfies the request (`Stack#matches`); the red brick extra one does not.
+
+**Time budget:** 100 ticks (finishes in its first tick).

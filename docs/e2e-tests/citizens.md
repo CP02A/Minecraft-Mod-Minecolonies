@@ -334,3 +334,30 @@ Everyday needs and reactions of citizens: food, sleep, weather, happiness, healt
 to 3,600 ticks like the mod's roll; the test mod ends it 60 ticks later). In `CitizenAI.calculateNextState` a citizen with leisure time
 left goes `IDLE` instead of `WORK` (unless its job can't be interrupted); the wander AI (`EntityAICitizenWander`) decides every 100
 ticks in `IDLE`, so in 3 seconds the citizen may or may not start walking; the test checks the states, not a walk.
+
+
+---
+
+## CIT-16 Swimming out of deep water
+
+**Tests:** a citizen in deep water swims up and gets out instead of sinking and drowning, and a new citizen starts with full air.
+
+**Setup**
+- A pool six blocks deep (5×5 water, stone walls up to the surface) with a stone bank at the surface on its east side.
+- A citizen, teleported to the bottom of the pool and sent onto the bank the way the walk command does (navigation keeps steering it
+  through the water, as with a builder working in water).
+
+**What happens**
+1. The colony runs; the citizen's height, health and damage are recorded every tick while it is in water.
+
+**Passes when**
+- The new citizen has full air before it goes into the water.
+- It gets out of the water onto the bank.
+- In water it never sinks more than 0.3 blocks in one tick (water physics; air physics drops it much faster).
+- It takes no drowning damage.
+
+**Time budget:** 3000 ticks to get out (it needs about 110).
+
+**Found with it:** citizens fell through water with air physics whenever the throttled fluid update (every 10 ticks) had last seen them
+out of the water, and new citizens started with no air (`Entity`'s constructor reads `getMaxAirSupply()` before `EntityCitizen#maxAir`
+is set). Both are fixed (`AbstractFastMinecoloniesEntity#updateFluidInteraction`, `EntityCitizen` constructor).
