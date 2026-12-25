@@ -69,6 +69,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     public static final String TAG_SHIP_ROTMIR   = "shipRotMir";
     public static final String TAG_RAIDER_THRESHOLD_TRACKER = "raiderkillthresholdtracker";
     public static final String TAG_MAX_RAIDER_COUNT         = "maxRaiderCount";
+    public static final String TAG_RAID_BAR_PEAK            = "raidBarPeak";
 
     /**
      * The max distance for spawning raiders when the ship is unloaded
@@ -166,6 +167,11 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     protected int spawnerThresholdKillTracker = 0;
 
     /**
+     * Highest remaining enemy count seen so far; the raid bar shows the current count relative to it.
+     */
+    private int raidBarPeak = 0;
+
+    /**
      * Create a new ship based raid event.
      *
      * @param colony the colony.
@@ -235,6 +241,44 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     }
 
     /**
+     * Enemies still to beat: live raiders, raiders waiting to respawn, and the kills still needed before the
+     * remaining spawners are sunk (a spawner goes after maxRaiderCount / maxSpawners + 1 kills).
+     *
+     * @return the remaining enemy count.
+     */
+    private int remainingEnemies()
+    {
+        int left = raiders.size() + respawns.size();
+        if (!spawners.isEmpty() && maxSpawners > 0)
+        {
+            final int perSpawner = maxRaiderCount / maxSpawners + 1;
+            left += Math.max(0, spawners.size() * perSpawner - spawnerThresholdKillTracker);
+        }
+        return left;
+    }
+
+    /**
+     * Sets the raid bar to the remaining enemies relative to the most seen during this raid, so it falls with
+     * every kill (and rises a little when reinforcements land) instead of jumping from full to empty.
+     */
+    private void refreshRaidBarProgress()
+    {
+        final int left = remainingEnemies();
+        raidBarPeak = Math.max(raidBarPeak, left);
+        raidBar.setProgress(raidBarPeak <= 0 ? 0f : Math.min(1f, (float) left / raidBarPeak));
+    }
+
+    /**
+     * Hides the raid bar once the raid is beaten (the ship stays until it sails off, the bar does not).
+     */
+    private void hideRaidBar()
+    {
+        raidBar.setProgress(0f);
+        raidBar.setVisible(false);
+        raidBar.removeAllPlayers();
+    }
+
+    /**
      * Gets the raids display name
      *
      * @return
@@ -250,6 +294,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         if (spawners.size() <= 0 && raiders.size() == 0 && respawns.isEmpty())
         {
             status = EventStatus.WAITING;
+            hideRaidBar();
             return;
         }
 
@@ -272,6 +317,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         spawners.removeIf(spawner -> colony.getWorld() != null
                                        && WorldUtil.isBlockLoaded(colony.getWorld(), spawner)
                                        && colony.getWorld().getBlockState(spawner).getBlock() != Blocks.SPAWNER);
+        refreshRaidBarProgress();
 
         // Spawns landing troops.
         if (raiders.size() < spawners.size() * 2)
@@ -334,7 +380,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         {
             spawners.remove(te.getBlockPos());
 
-            raidBar.setProgress((float) spawners.size() / maxSpawners);
+            refreshRaidBarProgress();
             checkRaidEnd();
         }
     }
@@ -349,6 +395,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
             status = EventStatus.WAITING;
             colony.getRaiderManager().onRaidEventFinished(this);
             daysToGo = 1;
+            hideRaidBar();
             MessageUtils.format(INDIVIDUAL_RAID_FINISH + "." + this.getEventTypeID().getPath() + ColonyConstants.rand.nextInt(3),
               BlockPosUtil.calcDirection(colony.getCenter(), spawnPoint).getLongText()).sendTo(colony, true).forManagers();
         }
@@ -372,11 +419,11 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         if (!spawners.isEmpty() && spawnerThresholdKillTracker > maxRaiderCount/maxSpawners)
         {
             colony.getWorld().removeBlock(spawners.remove(0), false);
-            raidBar.setProgress((float) spawners.size() / maxSpawners);
             spawnerThresholdKillTracker = 0;
         }
 
         raiders.remove(entity);
+        refreshRaidBarProgress();
         checkRaidEnd();
     }
 
@@ -392,6 +439,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         if (raiders.keySet().size() < getMaxRaiders())
         {
             raiders.put(entity, entity.getUUID());
+            refreshRaidBarProgress();
         }
         else
         {
@@ -519,6 +567,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         BlockPosUtil.writePosListToNBT(compound, TAG_WAYPOINT, wayPoints);
         compound.putInt(TAG_MAX_RAIDER_COUNT, maxRaiderCount);
         compound.putInt(TAG_RAIDER_THRESHOLD_TRACKER, spawnerThresholdKillTracker);
+        compound.putInt(TAG_RAID_BAR_PEAK, raidBarPeak);
         return compound;
     }
 
@@ -542,6 +591,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         wayPoints = BlockPosUtil.readPosListFromNBT(compound, TAG_WAYPOINT);
         maxRaiderCount = compound.getIntOr(TAG_MAX_RAIDER_COUNT, 0);
         spawnerThresholdKillTracker = compound.getIntOr(TAG_RAIDER_THRESHOLD_TRACKER, 0);
+        raidBarPeak = compound.getIntOr(TAG_RAID_BAR_PEAK, 0);
     }
 
     @Override

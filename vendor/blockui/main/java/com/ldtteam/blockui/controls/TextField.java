@@ -325,6 +325,15 @@ public class TextField extends Pane
     {
         setCursorPosition(text.length());
         cursorBlinkCounter = 0;
+        // FABRIC-PORT: since the SDL3 switch (26.x) the window only delivers text input (charTyped) while some element
+        // has started it; vanilla does this in EditBox#setFocused. Without it only non-printable keys reach the field.
+        mc.textInputManager().startTextInput(this);
+    }
+
+    @Override
+    public void onFocusLost()
+    {
+        mc.textInputManager().stopTextInput(this);
     }
 
     /**
